@@ -23,6 +23,7 @@ class GitHubApp(object):
         app {Flask object} -- App instance - created with Flask(__name__) (default: {None})
     """
     def __init__(self, app=None):
+        """TODO: Implement this function"""
         self._hook_mappings = {}
         if app is not None:
             self.init_app(app)
