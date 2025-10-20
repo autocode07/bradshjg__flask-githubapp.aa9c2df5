@@ -90,13 +90,6 @@ class GitHubApp(object):
         return current_app.config['GITHUBAPP_URL']
 
     @property
-    def client(self):
-        """Unauthenticated GitHub client"""
-        if current_app.config.get('GITHUBAPP_URL'):
-            return GitHubEnterprise(current_app.config['GITHUBAPP_URL'])
-        return GitHub()
-
-    @property
     def payload(self):
         """GitHub hook payload"""
         if request and request.json and 'installation' in request.json:
