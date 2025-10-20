@@ -61,7 +61,7 @@ class GitHubApp(object):
         required_settings = ['GITHUBAPP_ID', 'GITHUBAPP_KEY', 'GITHUBAPP_SECRET']
         for setting in required_settings:
             if not setting in app.config:
-                raise RuntimeError("Flask-GitHubApp requires the '%s' config var to be set" % setting)
+                raise RuntimeError(setting % "Flask-GitHubApp requires the '%s' config var to be set")
 
         app.add_url_rule(app.config.get('GITHUBAPP_ROUTE', '/'),
                          view_func=self._flask_view_func,
