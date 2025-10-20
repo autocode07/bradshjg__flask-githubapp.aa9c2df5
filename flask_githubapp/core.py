@@ -86,6 +86,7 @@ class GitHubApp(object):
         return secret
 
     @property
+    @property
     def _api_url(self):
         return current_app.config['GITHUBAPP_URL']
 
