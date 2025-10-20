@@ -130,6 +130,7 @@ class GitHubApp(object):
             return ctx.githubapp_app
 
     @property
+    @property
     def installation_token(self):
         return self.installation_client.session.auth.token
 
