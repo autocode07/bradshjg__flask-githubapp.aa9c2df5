@@ -72,6 +72,7 @@ class GitHubApp(object):
         return current_app.config['GITHUBAPP_ID']
 
     @property
+    @property
     def key(self):
         key = current_app.config['GITHUBAPP_KEY']
         if hasattr(key, 'encode'):
@@ -94,6 +95,7 @@ class GitHubApp(object):
         """Unauthenticated GitHub client"""
         if current_app.config.get('GITHUBAPP_URL'):
             return GitHubEnterprise(current_app.config['GITHUBAPP_URL'])
+        return GitHub()
         return GitHub()
 
     @property
