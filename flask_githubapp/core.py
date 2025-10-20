@@ -114,7 +114,6 @@ class GitHubApp(object):
                 client.login_as_app_installation(self.key,
                                                  self.id,
                                                  self.payload['installation']['id'])
-                ctx.githubapp_installation = client
             return ctx.githubapp_installation
 
     @property
