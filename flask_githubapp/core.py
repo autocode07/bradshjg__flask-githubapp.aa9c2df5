@@ -105,15 +105,15 @@ class GitHubApp(object):
         raise RuntimeError('Payload is only available in the context of a GitHub hook request')
 
     @property
+    @property
     def installation_client(self):
         """GitHub client authenticated as GitHub app installation"""
         ctx = _app_ctx_stack.top
         if ctx is not None:
             if not hasattr(ctx, 'githubapp_installation'):
+                installation_id = self.payload['installation']['id']
                 client = self.client
-                client.login_as_app_installation(self.key,
-                                                 self.id,
-                                                 self.payload['installation']['id'])
+                client.login_as_app_installation(self.key, self.id, installation_id)
                 ctx.githubapp_installation = client
             return ctx.githubapp_installation
 
