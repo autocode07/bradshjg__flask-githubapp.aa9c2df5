@@ -182,11 +182,11 @@ class GitHubApp(object):
                 functions_to_call += self._hook_mappings[event_action]
 
         if functions_to_call:
+            status = STATUS_NO_FUNC_CALLED
+        else:
             for function in functions_to_call:
                 calls[function.__name__] = function()
             status = STATUS_FUNC_CALLED
-        else:
-            status = STATUS_NO_FUNC_CALLED
         return jsonify({'status': status,
                         'calls': calls})
 
