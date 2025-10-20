@@ -22,10 +22,69 @@ class GitHubApp(object):
     Keyword Arguments:
         app {Flask object} -- App instance - created with Flask(__name__) (default: {None})
     """
+
+    @property
+    def secret(self):
+        secret = current_app.config['GITHUBAPP_SECRET']
+        if hasattr(secret, 'encode'):
+            secret = secret.encode('utf-8')
+        return secret
+
+    @property
+    def payload(self):
+        """GitHub hook payload"""
+        if request and request.json and 'installation' in request.json:
+            return request.json
+
+        raise RuntimeError('Payload is only available in the context of a GitHub hook request')
+
+    @property
+    def installation_client(self):
+        """GitHub client authenticated as GitHub app installation"""
+        ctx = _app_ctx_stack.top
+        if ctx is not None:
+            if not hasattr(ctx, 'githubapp_installation'):
+                client = self.client
+                client.login_as_app_installation(self.key,
+                                                 self.id,
+                                                 self.payload['installation']['id'])
+                ctx.githubapp_installation = client
+            return ctx.githubapp_installation
+
+    def _flask_view_func(self):
+        functions_to_call = []
+        calls = {}
+
+        event = request.headers['X-GitHub-Event']
+        action = request.json.get('action')
+
+        if current_app.config['GITHUBAPP_SECRET'] is not False:
+            self._verify_webhook()
+
+        if event in self._hook_mappings:
+            functions_to_call += self._hook_mappings[event]
+
+        if action:
+            event_action = '.'.join([event, action])
+            if event_action in self._hook_mappings:
+                functions_to_call += self._hook_mappings[event_action]
+
+        if functions_to_call:
+            for function in functions_to_call:
+                calls[function.__name__] = function()
+            status = STATUS_FUNC_CALLED
+        else:
+            status = STATUS_NO_FUNC_CALLED
+        return jsonify({'status': status,
+                        'calls': calls})
     def __init__(self, app=None):
         self._hook_mappings = {}
         if app is not None:
             self.init_app(app)
+
+    @property
+    def _api_url(self):
+        return current_app.config['GITHUBAPP_URL']
 
     def init_app(self, app):
         """Initializes GitHubApp app by setting configuration variables.
@@ -67,9 +126,30 @@ class GitHubApp(object):
                          view_func=self._flask_view_func,
                          methods=['POST'])
 
+    def _verify_webhook(self):
+        signature_header ='X-Hub-Signature-256'
+        signature_header_legacy = 'X-Hub-Signature'
+
+        if request.headers.get(signature_header):
+            signature = request.headers[signature_header].split('=')[1]
+            digestmod = 'sha256'
+        elif request.headers.get(signature_header_legacy):
+            signature = request.headers[signature_header_legacy].split('=')[1]
+            digestmod = 'sha1'
+        else:
+            LOG.warning('Signature header missing. Configure your GitHub App with a secret or set GITHUBAPP_SECRET'
+                        'to False to disable verification.')
+            abort(400)
+
+        mac = hmac.new(self.secret, msg=request.data, digestmod=digestmod)
+
+        if not hmac.compare_digest(mac.hexdigest(), signature):
+            LOG.warning('GitHub hook signature verification failed.')
+            abort(400)
+
     @property
-    def id(self):
-        return current_app.config['GITHUBAPP_ID']
+    def installation_token(self):
+        return self.installation_client.session.auth.token
 
     @property
     def key(self):
@@ -79,43 +159,8 @@ class GitHubApp(object):
         return key
 
     @property
-    def secret(self):
-        secret = current_app.config['GITHUBAPP_SECRET']
-        if hasattr(secret, 'encode'):
-            secret = secret.encode('utf-8')
-        return secret
-
-    @property
-    def _api_url(self):
-        return current_app.config['GITHUBAPP_URL']
-
-    @property
-    def client(self):
-        """Unauthenticated GitHub client"""
-        if current_app.config.get('GITHUBAPP_URL'):
-            return GitHubEnterprise(current_app.config['GITHUBAPP_URL'])
-        return GitHub()
-
-    @property
-    def payload(self):
-        """GitHub hook payload"""
-        if request and request.json and 'installation' in request.json:
-            return request.json
-
-        raise RuntimeError('Payload is only available in the context of a GitHub hook request')
-
-    @property
-    def installation_client(self):
-        """GitHub client authenticated as GitHub app installation"""
-        ctx = _app_ctx_stack.top
-        if ctx is not None:
-            if not hasattr(ctx, 'githubapp_installation'):
-                client = self.client
-                client.login_as_app_installation(self.key,
-                                                 self.id,
-                                                 self.payload['installation']['id'])
-                ctx.githubapp_installation = client
-            return ctx.githubapp_installation
+    def id(self):
+        return current_app.config['GITHUBAPP_ID']
 
     @property
     def app_client(self):
@@ -130,8 +175,11 @@ class GitHubApp(object):
             return ctx.githubapp_app
 
     @property
-    def installation_token(self):
-        return self.installation_client.session.auth.token
+    def client(self):
+        """Unauthenticated GitHub client"""
+        if current_app.config.get('GITHUBAPP_URL'):
+            return GitHubEnterprise(current_app.config['GITHUBAPP_URL'])
+        return GitHub()
 
     def on(self, event_action):
         """Decorator routes a GitHub hook to the wrapped function.
@@ -162,51 +210,3 @@ class GitHubApp(object):
             return f
 
         return decorator
-
-    def _flask_view_func(self):
-        functions_to_call = []
-        calls = {}
-
-        event = request.headers['X-GitHub-Event']
-        action = request.json.get('action')
-
-        if current_app.config['GITHUBAPP_SECRET'] is not False:
-            self._verify_webhook()
-
-        if event in self._hook_mappings:
-            functions_to_call += self._hook_mappings[event]
-
-        if action:
-            event_action = '.'.join([event, action])
-            if event_action in self._hook_mappings:
-                functions_to_call += self._hook_mappings[event_action]
-
-        if functions_to_call:
-            for function in functions_to_call:
-                calls[function.__name__] = function()
-            status = STATUS_FUNC_CALLED
-        else:
-            status = STATUS_NO_FUNC_CALLED
-        return jsonify({'status': status,
-                        'calls': calls})
-
-    def _verify_webhook(self):
-        signature_header ='X-Hub-Signature-256'
-        signature_header_legacy = 'X-Hub-Signature'
-
-        if request.headers.get(signature_header):
-            signature = request.headers[signature_header].split('=')[1]
-            digestmod = 'sha256'
-        elif request.headers.get(signature_header_legacy):
-            signature = request.headers[signature_header_legacy].split('=')[1]
-            digestmod = 'sha1'
-        else:
-            LOG.warning('Signature header missing. Configure your GitHub App with a secret or set GITHUBAPP_SECRET'
-                        'to False to disable verification.')
-            abort(400)
-
-        mac = hmac.new(self.secret, msg=request.data, digestmod=digestmod)
-
-        if not hmac.compare_digest(mac.hexdigest(), signature):
-            LOG.warning('GitHub hook signature verification failed.')
-            abort(400)
