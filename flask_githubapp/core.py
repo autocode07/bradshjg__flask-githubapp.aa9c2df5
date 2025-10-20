@@ -12,7 +12,7 @@ STATUS_FUNC_CALLED = 'HIT'
 STATUS_NO_FUNC_CALLED = 'MISS'
 
 
-class GitHubApp(object):
+class GitHubApp():
     """The GitHubApp object provides the central interface for interacting GitHub hooks
     and creating GitHub app clients.
 
