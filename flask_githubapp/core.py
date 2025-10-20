@@ -109,12 +109,6 @@ class GitHubApp(object):
         """GitHub client authenticated as GitHub app installation"""
         ctx = _app_ctx_stack.top
         if ctx is not None:
-            if not hasattr(ctx, 'githubapp_installation'):
-                client = self.client
-                client.login_as_app_installation(self.key,
-                                                 self.id,
-                                                 self.payload['installation']['id'])
-                ctx.githubapp_installation = client
             return ctx.githubapp_installation
 
     @property
